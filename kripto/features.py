@@ -8,16 +8,35 @@ import pandas as pd
 TRADING_DAYS = 365  # kripto 7/24 işlem görür
 
 
+def periods_per_year(index: pd.Index) -> float:
+    """Bar aralığından yılda kaç bar olduğunu çıkarır (1d->365, 1h->8760...).
+
+    Yıllıklandırma (getiri, volatilite, Sharpe) bar aralığına göre ölçeklenir;
+    böylece aynı kod günlük ve saatlik veriyle doğru çalışır.
+    """
+    if len(index) < 3:
+        return float(TRADING_DAYS)
+    delta = pd.Series(index).diff().median()
+    if pd.isna(delta) or delta <= pd.Timedelta(0):
+        return float(TRADING_DAYS)
+    return float(pd.Timedelta(days=TRADING_DAYS) / delta)
+
+
 def add_indicators(df: pd.DataFrame) -> pd.DataFrame:
-    """Fiyat serisine getiri, momentum, RSI, volatilite gibi kolonlar ekler."""
+    """Fiyat serisine getiri, momentum, RSI, volatilite gibi kolonlar ekler.
+
+    Pencereler bar cinsindendir: günlük veride SMA-20 = 20 gün, saatlik veride
+    20 saat. Kısa vadeli örüntü analizi için bu bilinçli bir tercihtir.
+    """
     out = df.copy()
     close = out["close"]
+    ppy = periods_per_year(out.index)
     out["ret"] = close.pct_change()
     out["log_ret"] = np.log(close / close.shift(1))
     out["sma_20"] = close.rolling(20).mean()
     out["sma_50"] = close.rolling(50).mean()
     out["mom_20"] = close.pct_change(20)
-    out["vol_20"] = out["log_ret"].rolling(20).std() * np.sqrt(TRADING_DAYS)
+    out["vol_20"] = out["log_ret"].rolling(20).std() * np.sqrt(ppy)
     out["rsi_14"] = rsi(close, 14)
     out["volume_z"] = zscore(out["volume"], 30)
     out["drawdown"] = close / close.cummax() - 1.0
@@ -65,10 +84,11 @@ def behavior_profile(df: pd.DataFrame, btc_ret: pd.Series | None = None) -> dict
     r = df["log_ret"].dropna()
     if len(r) < 60:
         return {}
+    ppy = periods_per_year(df.index)
     profile = {
-        "n_days": len(r),
-        "ann_return": float(r.mean() * TRADING_DAYS),
-        "ann_vol": float(r.std() * np.sqrt(TRADING_DAYS)),
+        "n_bars": len(r),
+        "ann_return": float(r.mean() * ppy),
+        "ann_vol": float(r.std() * np.sqrt(ppy)),
         "skew": float(r.skew()),
         "kurtosis": float(r.kurtosis()),
         "autocorr_1": float(r.autocorr(1)),

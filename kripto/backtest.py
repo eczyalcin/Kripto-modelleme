@@ -15,7 +15,7 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
-TRADING_DAYS = 365
+from .features import periods_per_year
 
 
 @dataclass
@@ -39,6 +39,19 @@ class BacktestResult:
         }
 
 
+def metrics_from_returns(strat_ret: pd.Series, n_trades: int, fee_paid: float) -> BacktestResult:
+    """Bar getirisi serisinden özet metrikleri üretir (tek coin ve portföy ortak)."""
+    equity = (1 + strat_ret).cumprod()
+    ppy = periods_per_year(strat_ret.index)
+    total_return = float(equity.iloc[-1] - 1)
+    years = max(len(equity) / ppy, 1e-9)
+    cagr = float(equity.iloc[-1] ** (1 / years) - 1) if equity.iloc[-1] > 0 else -1.0
+    std = strat_ret.std()
+    sharpe = float(strat_ret.mean() / std * np.sqrt(ppy)) if std > 0 else 0.0
+    max_dd = float((equity / equity.cummax() - 1).min())
+    return BacktestResult(equity, total_return, cagr, sharpe, max_dd, n_trades, fee_paid)
+
+
 def run_backtest(df: pd.DataFrame, positions: pd.Series,
                  fee: float = 0.001, slippage: float = 0.0005) -> BacktestResult:
     """fee/slippage: işlem başına oran (Binance spot komisyonu ~%0.1)."""
@@ -47,16 +60,7 @@ def run_backtest(df: pd.DataFrame, positions: pd.Series,
     turnover = pos.diff().abs().fillna(pos.abs())
     cost = turnover * (fee + slippage)
     strat_ret = pos * ret - cost
-    equity = (1 + strat_ret).cumprod()
-
-    total_return = float(equity.iloc[-1] - 1)
-    years = max(len(equity) / TRADING_DAYS, 1e-9)
-    cagr = float(equity.iloc[-1] ** (1 / years) - 1) if equity.iloc[-1] > 0 else -1.0
-    std = strat_ret.std()
-    sharpe = float(strat_ret.mean() / std * np.sqrt(TRADING_DAYS)) if std > 0 else 0.0
-    max_dd = float((equity / equity.cummax() - 1).min())
-    n_trades = int((turnover > 0).sum())
-    return BacktestResult(equity, total_return, cagr, sharpe, max_dd, n_trades, float(cost.sum()))
+    return metrics_from_returns(strat_ret, int((turnover > 0).sum()), float(cost.sum()))
 
 
 def train_test_split(df: pd.DataFrame, test_ratio: float = 0.3) -> tuple[pd.DataFrame, pd.DataFrame]:

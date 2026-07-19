@@ -31,18 +31,27 @@ pip install -r requirements.txt
 # 1) Hacme göre en likit 50 USDT paritesinin 2 yıllık günlük verisini indir
 python -m kripto.cli fetch --top 50 --days 730
 
-# Belirli coinler için:
+# Belirli coinler veya saatlik veri için:
 python -m kripto.cli fetch --symbols BTCUSDT ETHUSDT SOLUSDT
+python -m kripto.cli fetch --interval 1h --days 90
 
 # 2) Davranış profillerini çıkar ve coinleri kümele
-python -m kripto.cli analyze
+python -m kripto.cli analyze                 # günlük
+python -m kripto.cli analyze --interval 1h   # saatlik (kısa vadeli örüntüler)
 
 # 3) Stratejileri geçmiş veride test et
 python -m kripto.cli backtest --symbol BTCUSDT   # tek coin, detaylı
 python -m kripto.cli backtest --all              # tüm coinler, özet tablo
+
+# 4) Boğa/ayı/yatay rejimlerini tespit et, davranışın rejime göre değişimini gör
+python -m kripto.cli regime --reference BTCUSDT --window 90
+
+# 5) Çok coinli portföy backtest'i (pozisyon boyutlama dahil)
+python -m kripto.cli portfolio --strategy auto --weighting inverse_vol
 ```
 
-Çıktılar `reports/profiller.csv` ve `reports/backtest.csv` dosyalarına yazılır.
+Veri `data/<aralık>/SEMBOL.csv` olarak önbelleklenir; çıktılar `reports/`
+altına yazılır (`profiller.csv`, `backtest.csv`, `rejimler.csv`, `portfoy.csv`).
 
 ## Program ne yapıyor?
 
@@ -84,10 +93,31 @@ Backtest tasarımı bilinçli olarak muhafazakâr:
 - Veri zaman sıralı olarak **eğitim (%70) / test (%30)** bölünür; iki dönemin
   metrikleri yan yana raporlanır.
 
+### 5. Rejim tespiti (`kripto/regime.py`)
+Referans varlığın (varsayılan BTCUSDT) trend penceresindeki getirisine ve uzun
+ortalamaya göre konumuna bakarak her barı **boğa / ayı / yatay** olarak
+etiketler; sonra her coinin getiri, oynaklık ve momentum eğiliminin rejimden
+rejime nasıl değiştiğini raporlar. Boğada momentum çalışan bir coin ayıda
+çalışmayabilir — "her zaman geçerli tek model" varsayımı en yaygın hatadır.
+
+### 6. Portföy backtest'i (`kripto/portfolio.py`)
+Tek coin yerine tüm evrende eşzamanlı test: sermaye, sinyali aktif coinler
+arasında **eşit** veya **ters-volatilite** ağırlığıyla bölüştürülür, tek coine
+azami pay sınırı uygulanır (varsayılan %20, kalan nakitte bekler), maliyet
+toplam ağırlık değişimi üzerinden düşülür. `--strategy auto` her coine kendi
+davranış profilinin önerdiği stratejiyi atar; sonuçlar eşit ağırlıklı al-tut
+kıyasıyla birlikte eğitim/test dönemleri için raporlanır.
+
+### Bar aralığı desteği
+Tüm komutlar `--interval` alır (`1m`…`1w`). Yıllıklandırma (getiri, volatilite,
+Sharpe) bar aralığına göre otomatik ölçeklenir; gösterge pencereleri bar
+cinsindendir (günlükte SMA-20 = 20 gün, saatlikte 20 saat), rejim penceresi ise
+gün cinsinden verilir ve bara çevrilir.
+
 ## Yol haritası (sonraki adımlar)
 
-- [ ] Saatlik/4 saatlik veriyle daha kısa vadeli örüntü analizi
+- [x] Saatlik/4 saatlik veriyle daha kısa vadeli örüntü analizi (`--interval`)
+- [x] Rejim tespiti (boğa/ayı/yatay dönemlerde davranışın değişimi)
+- [x] Portföy seviyesi backtest (aynı anda birden çok coin, pozisyon boyutlama)
 - [ ] Walk-forward doğrulama (kayan pencere ile tekrar eden eğitim/test)
-- [ ] Rejim tespiti (boğa/ayı/yatay dönemlerde davranışın değişimi)
-- [ ] Portföy seviyesi backtest (aynı anda birden çok coin, pozisyon boyutlama)
 - [ ] Testnet üzerinde kâğıt-alım-satım (paper trading) entegrasyonu

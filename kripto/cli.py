@@ -2,9 +2,12 @@
 
 Kullanım:
     python -m kripto.cli fetch --top 50 --days 730
-    python -m kripto.cli analyze
+    python -m kripto.cli fetch --interval 1h --days 90
+    python -m kripto.cli analyze [--interval 1h]
     python -m kripto.cli backtest --symbol BTCUSDT
     python -m kripto.cli backtest --all
+    python -m kripto.cli regime
+    python -m kripto.cli portfolio --strategy auto --weighting inverse_vol
 """
 
 from __future__ import annotations
@@ -18,6 +21,8 @@ from .backtest import evaluate_strategies
 from .behavior import cluster_coins, describe_clusters, suggest_strategy
 from .binance_client import BinanceClient, list_cached_symbols, load_ohlcv, save_ohlcv
 from .features import add_indicators, build_profile_table
+from .portfolio import evaluate_portfolio
+from .regime import detect_regimes, regime_profile_table, regime_share, regime_timeline
 from .strategy import STRATEGIES
 
 DEFAULT_DATA_DIR = "data"
@@ -41,23 +46,24 @@ def cmd_fetch(args: argparse.Namespace) -> None:
     for i, sym in enumerate(symbols, 1):
         try:
             df = client.fetch_klines(sym, interval=args.interval, days=args.days)
-            path = save_ohlcv(df, sym, args.data_dir)
+            path = save_ohlcv(df, sym, args.data_dir, interval=args.interval)
             print(f"[{i}/{len(symbols)}] {sym}: {len(df)} bar -> {path}")
         except Exception as e:  # tek paritenin hatası tüm çekimi durdurmasın
             print(f"[{i}/{len(symbols)}] {sym}: HATA - {e}")
 
 
-def _load_all(data_dir: str) -> dict[str, pd.DataFrame]:
-    symbols = list_cached_symbols(data_dir)
+def _load_all(data_dir: str, interval: str = "1d") -> dict[str, pd.DataFrame]:
+    symbols = list_cached_symbols(data_dir, interval)
     if not symbols:
         raise SystemExit(
-            f"'{data_dir}' içinde veri yok. Önce: python -m kripto.cli fetch"
+            f"'{data_dir}/{interval}' içinde veri yok. Önce: "
+            f"python -m kripto.cli fetch --interval {interval}"
         )
-    return {sym: load_ohlcv(sym, data_dir) for sym in symbols}
+    return {sym: load_ohlcv(sym, data_dir, interval) for sym in symbols}
 
 
 def cmd_analyze(args: argparse.Namespace) -> None:
-    data = _load_all(args.data_dir)
+    data = _load_all(args.data_dir, args.interval)
     print(f"{len(data)} coin için davranış profili çıkarılıyor...")
     profiles = build_profile_table(data)
     clustered = cluster_coins(profiles, k=args.k)
@@ -79,8 +85,66 @@ def cmd_analyze(args: argparse.Namespace) -> None:
     print("\n" + UYARI)
 
 
+def cmd_regime(args: argparse.Namespace) -> None:
+    data = _load_all(args.data_dir, args.interval)
+    ref = args.reference
+    if ref not in data:
+        raise SystemExit(f"Referans parite {ref} için veri yok (fetch ile indirin).")
+    regime = detect_regimes(data[ref], trend_window_days=args.window,
+                            ret_threshold=args.threshold)
+
+    print(f"=== {ref} bazlı rejim dağılımı (pencere: {args.window} gün) ===")
+    print(regime_share(regime).to_string())
+
+    timeline = regime_timeline(regime)
+    print(f"\n=== Rejim dönemleri (son 10) ===")
+    print(timeline.tail(10).to_string(index=False))
+
+    table = regime_profile_table(data, regime)
+    report_dir = Path(args.report_dir)
+    report_dir.mkdir(parents=True, exist_ok=True)
+    out_path = report_dir / "rejimler.csv"
+    table.to_csv(out_path)
+    print(f"\n=== Coin başına rejim davranışı (ilk 20) ===")
+    cols = [c for c in table.columns if c.endswith("ann_return") or c.endswith("autocorr_1")]
+    print(table[cols].head(20).round(3).to_string())
+    print(f"\nTam tablo: {out_path}")
+    print("\n" + UYARI)
+
+
+def cmd_portfolio(args: argparse.Namespace) -> None:
+    data = _load_all(args.data_dir, args.interval)
+    if args.strategy == "auto":
+        # Her coine profilinin önerdiği stratejiyi ata
+        profiles = build_profile_table(data)
+        strategy_by_symbol = {
+            sym: suggest_strategy(profiles.loc[sym]) if sym in profiles.index else "momentum"
+            for sym in data
+        }
+        counts = pd.Series(strategy_by_symbol).value_counts()
+        print("Strateji dağılımı (profil önerisine göre):")
+        print(counts.to_string())
+    else:
+        strategy_by_symbol = {sym: args.strategy for sym in data}
+
+    results = evaluate_portfolio(
+        data, strategy_by_symbol,
+        weighting=args.weighting, max_weight=args.max_weight, fee=args.fee,
+    )
+    print(f"\n=== Portföy backtest ({len(data)} coin, {args.weighting}, "
+          f"azami ağırlık {args.max_weight:.0%}) ===")
+    print(results.to_string())
+
+    report_dir = Path(args.report_dir)
+    report_dir.mkdir(parents=True, exist_ok=True)
+    out_path = report_dir / "portfoy.csv"
+    results.to_csv(out_path)
+    print(f"\nRapor: {out_path}")
+    print("\n" + UYARI)
+
+
 def cmd_backtest(args: argparse.Namespace) -> None:
-    data = _load_all(args.data_dir)
+    data = _load_all(args.data_dir, args.interval)
     if args.symbol:
         targets = [args.symbol]
     elif args.all:
@@ -130,14 +194,35 @@ def main() -> None:
     p_fetch.set_defaults(func=cmd_fetch)
 
     p_an = sub.add_parser("analyze", help="Davranış profilleri + kümeleme")
+    p_an.add_argument("--interval", default="1d", help="analiz edilecek bar aralığı")
     p_an.add_argument("--k", type=int, default=None, help="küme sayısı (boşsa otomatik)")
     p_an.set_defaults(func=cmd_analyze)
 
     p_bt = sub.add_parser("backtest", help="Stratejileri geçmiş veride test et")
+    p_bt.add_argument("--interval", default="1d")
     p_bt.add_argument("--symbol", help="tek parite test et")
     p_bt.add_argument("--all", action="store_true", help="tüm indirilmiş pariteleri test et")
     p_bt.add_argument("--fee", type=float, default=0.001, help="işlem başına komisyon oranı")
     p_bt.set_defaults(func=cmd_backtest)
+
+    p_rg = sub.add_parser("regime", help="Boğa/ayı/yatay rejim tespiti ve rejim bazlı davranış")
+    p_rg.add_argument("--interval", default="1d")
+    p_rg.add_argument("--reference", default="BTCUSDT", help="rejimi belirleyen referans parite")
+    p_rg.add_argument("--window", type=int, default=90, help="trend penceresi (gün)")
+    p_rg.add_argument("--threshold", type=float, default=0.10,
+                      help="boğa/ayı için pencere getiri eşiği")
+    p_rg.set_defaults(func=cmd_regime)
+
+    p_pf = sub.add_parser("portfolio", help="Çok coinli portföy backtest'i")
+    p_pf.add_argument("--interval", default="1d")
+    p_pf.add_argument("--strategy", default="auto",
+                      choices=["auto", *STRATEGIES],
+                      help="auto: her coine profilinin önerdiği strateji")
+    p_pf.add_argument("--weighting", default="equal", choices=["equal", "inverse_vol"])
+    p_pf.add_argument("--max-weight", type=float, default=0.2,
+                      help="tek coine ayrılabilecek azami portföy payı")
+    p_pf.add_argument("--fee", type=float, default=0.001)
+    p_pf.set_defaults(func=cmd_portfolio)
 
     args = parser.parse_args()
     args.func(args)

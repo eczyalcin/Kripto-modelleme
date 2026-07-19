@@ -93,22 +93,34 @@ class BinanceClient:
         return out[cols].astype(float)
 
 
-def save_ohlcv(df: pd.DataFrame, symbol: str, data_dir: str | Path) -> Path:
-    data_dir = Path(data_dir)
-    data_dir.mkdir(parents=True, exist_ok=True)
-    path = data_dir / f"{symbol}.csv"
+# Veri düzeni: data/<interval>/<SYMBOL>.csv (örn. data/1d/BTCUSDT.csv).
+# Eski düz düzen (data/<SYMBOL>.csv) okumada hâlâ desteklenir.
+
+def _interval_dir(data_dir: str | Path, interval: str) -> Path:
+    return Path(data_dir) / interval
+
+
+def save_ohlcv(df: pd.DataFrame, symbol: str, data_dir: str | Path, interval: str = "1d") -> Path:
+    d = _interval_dir(data_dir, interval)
+    d.mkdir(parents=True, exist_ok=True)
+    path = d / f"{symbol}.csv"
     df.to_csv(path)
     return path
 
 
-def load_ohlcv(symbol: str, data_dir: str | Path) -> pd.DataFrame:
-    path = Path(data_dir) / f"{symbol}.csv"
-    df = pd.read_csv(path, index_col="date", parse_dates=True)
-    return df
+def load_ohlcv(symbol: str, data_dir: str | Path, interval: str = "1d") -> pd.DataFrame:
+    path = _interval_dir(data_dir, interval) / f"{symbol}.csv"
+    if not path.exists():
+        legacy = Path(data_dir) / f"{symbol}.csv"
+        if legacy.exists():
+            path = legacy
+    return pd.read_csv(path, index_col="date", parse_dates=True)
 
 
-def list_cached_symbols(data_dir: str | Path) -> list[str]:
-    d = Path(data_dir)
-    if not d.exists():
-        return []
-    return sorted(p.stem for p in d.glob("*.csv"))
+def list_cached_symbols(data_dir: str | Path, interval: str = "1d") -> list[str]:
+    d = _interval_dir(data_dir, interval)
+    symbols = {p.stem for p in d.glob("*.csv")} if d.exists() else set()
+    legacy = Path(data_dir)
+    if interval == "1d" and legacy.exists():
+        symbols |= {p.stem for p in legacy.glob("*.csv")}
+    return sorted(symbols)

@@ -114,7 +114,8 @@ def load_ohlcv(symbol: str, data_dir: str | Path, interval: str = "1d") -> pd.Da
         legacy = Path(data_dir) / f"{symbol}.csv"
         if legacy.exists():
             path = legacy
-    return pd.read_csv(path, index_col="date", parse_dates=True)
+    # Kaynak ne olursa olsun zaman ekseni artan sırada olmalı
+    return pd.read_csv(path, index_col="date", parse_dates=True).sort_index()
 
 
 def list_cached_symbols(data_dir: str | Path, interval: str = "1d") -> list[str]:

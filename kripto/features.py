@@ -108,15 +108,25 @@ def behavior_profile(df: pd.DataFrame, btc_ret: pd.Series | None = None) -> dict
     return profile
 
 
+#: BTC referansı olarak tanınan pariteler (Binance ve FMP adlandırmaları)
+BTC_REFERENCE_SYMBOLS = ("BTCUSDT", "BTCUSD", "BTCFDUSD", "BTCUSDC")
+
+
+def find_btc_reference(symbols) -> str | None:
+    for cand in BTC_REFERENCE_SYMBOLS:
+        if cand in symbols:
+            return cand
+    return None
+
+
 def build_profile_table(ohlcv_by_symbol: dict[str, pd.DataFrame]) -> pd.DataFrame:
     """Tüm coinlerin profillerini tek tabloda toplar (satır = coin)."""
     enriched = {sym: add_indicators(df) for sym, df in ohlcv_by_symbol.items()}
-    btc_ret = None
-    if "BTCUSDT" in enriched:
-        btc_ret = enriched["BTCUSDT"]["log_ret"]
+    btc_sym = find_btc_reference(enriched)
+    btc_ret = enriched[btc_sym]["log_ret"] if btc_sym else None
     rows = {}
     for sym, df in enriched.items():
-        p = behavior_profile(df, btc_ret=None if sym == "BTCUSDT" else btc_ret)
+        p = behavior_profile(df, btc_ret=None if sym == btc_sym else btc_ret)
         if p:
             rows[sym] = p
     return pd.DataFrame.from_dict(rows, orient="index").sort_index()

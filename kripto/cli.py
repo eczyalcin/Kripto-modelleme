@@ -20,7 +20,7 @@ import pandas as pd
 from .backtest import evaluate_strategies
 from .behavior import cluster_coins, describe_clusters, suggest_strategy
 from .binance_client import BinanceClient, list_cached_symbols, load_ohlcv, save_ohlcv
-from .features import add_indicators, build_profile_table
+from .features import add_indicators, build_profile_table, find_btc_reference
 from .portfolio import evaluate_portfolio
 from .regime import detect_regimes, regime_profile_table, regime_share, regime_timeline
 from .strategy import STRATEGIES
@@ -88,9 +88,11 @@ def cmd_analyze(args: argparse.Namespace) -> None:
 
 def cmd_regime(args: argparse.Namespace) -> None:
     data = _load_all(args.data_dir, args.interval)
-    ref = args.reference
-    if ref not in data:
-        raise SystemExit(f"Referans parite {ref} için veri yok (fetch ile indirin).")
+    ref = args.reference or find_btc_reference(data)
+    if not ref or ref not in data:
+        raise SystemExit(
+            f"Referans parite {args.reference or 'BTC*'} için veri yok (fetch ile indirin)."
+        )
     regime = detect_regimes(data[ref], trend_window_days=args.window,
                             ret_threshold=args.threshold)
 
@@ -257,7 +259,8 @@ def main() -> None:
 
     p_rg = sub.add_parser("regime", help="Boğa/ayı/yatay rejim tespiti ve rejim bazlı davranış")
     p_rg.add_argument("--interval", default="1d")
-    p_rg.add_argument("--reference", default="BTCUSDT", help="rejimi belirleyen referans parite")
+    p_rg.add_argument("--reference", default=None,
+                      help="rejimi belirleyen referans parite (boşsa BTC otomatik bulunur)")
     p_rg.add_argument("--window", type=int, default=90, help="trend penceresi (gün)")
     p_rg.add_argument("--threshold", type=float, default=0.10,
                       help="boğa/ayı için pencere getiri eşiği")

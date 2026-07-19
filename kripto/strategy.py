@@ -40,8 +40,38 @@ def buy_and_hold_signal(df: pd.DataFrame) -> pd.Series:
     return pd.Series(1, index=df.index, dtype=int)
 
 
+def dip_radar_signal(df: pd.DataFrame, dd_min: float = 0.75, rsi_buy: float = 30,
+                     rsi_sell: float = 55) -> pd.Series:
+    """Dip Radar kuralının basitleştirilmiş, test edilebilir hali.
+
+    Giriş: zirveden düşüş >= dd_min VE RSI < rsi_buy ("derin dipte aşırı satım").
+    Çıkış: RSI > rsi_sell (toparlanma).
+
+    Not: Zirve, eldeki serinin gördüğü en yüksek kapanıştır (cummax); Dip Radar
+    tarayıcıda tüm aylık geçmişten gerçek ATH'yi kullanır. Kısa seride bu kapı
+    daha geç açılır — sonuçlar bu yüzden muhafazakârdır. Uyumsuzluk (divergence)
+    ve kapitülasyon bileşenleri burada modellenmemiştir.
+    """
+    drawdown = df["close"] / df["close"].cummax() - 1.0
+    rsi = df["rsi_14"]
+    position = pd.Series(0, index=df.index, dtype=int)
+    holding = 0
+    for i in range(len(df)):
+        r = rsi.iloc[i]
+        if pd.isna(r):
+            position.iloc[i] = holding
+            continue
+        if holding == 0 and drawdown.iloc[i] <= -dd_min and r < rsi_buy:
+            holding = 1
+        elif holding == 1 and r > rsi_sell:
+            holding = 0
+        position.iloc[i] = holding
+    return position
+
+
 STRATEGIES = {
     "momentum": momentum_signal,
     "mean_reversion": mean_reversion_signal,
+    "dip_radar": dip_radar_signal,
     "buy_hold": buy_and_hold_signal,
 }

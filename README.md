@@ -89,6 +89,9 @@ denenecek strateji ailesi önerilir (momentum ↔ ortalamaya dönüş).
 
 - **momentum**: 20/50 günlük hareketli ortalama kesişimi
 - **mean_reversion**: RSI < 30'da al, RSI > 55'te sat
+- **dip_radar**: Dip Radar kuralının basitleştirilmiş hali — zirveden ≥%75
+  düşüş VE RSI < 30'da al, RSI > 55'te sat (uyumsuzluk/kapitülasyon
+  bileşenleri modellenmemiştir; zirve eldeki serinin gördüğü en yüksektir)
 - **buy_hold**: al-tut (kıyas)
 
 Backtest tasarımı bilinçli olarak muhafazakâr:

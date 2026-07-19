@@ -128,6 +128,28 @@ Sharpe) bar aralığına göre otomatik ölçeklenir; gösterge pencereleri bar
 cinsindendir (günlükte SMA-20 = 20 gün, saatlikte 20 saat), rejim penceresi ise
 gün cinsinden verilir ve bara çevrilir.
 
+## Dip Radar entegrasyonu
+
+[Dip Radar](https://github.com/eczyalcin/dip-radar) tarayıcıda çalıştığı için
+Binance'e her ortamdan erişebilir; bu depo ise modelleme/backtest motorudur.
+İkisi bir dışa/içe aktarma köprüsüyle birleşir:
+
+1. Dip Radar'da bir kripto taraması çalıştırın; tarama bitince görünen
+   **"Veriyi dışa aktar (JSON)"** düğmesi, taranan tüm paritelerin ham mum
+   verisini (1s/4s/1g) tek dosyada indirir.
+2. Dosyayı bu depoya aktarın:
+
+   ```bash
+   python -m kripto.cli import --file dipradar_export_2026-07-19.json
+   python -m kripto.cli analyze --interval 1d
+   python -m kripto.cli walkforward
+   ```
+
+Böylece Dip Radar'ın "şu an dipte görünenler" sinyali, bu motorun "bu coin
+geçmişte nasıl davranmış, hangi strateji örneklem dışında ayakta kalmış"
+analiziyle birleşir. Not: Dip Radar tarama başına ~300 bar indirir; daha uzun
+geçmiş gerekiyorsa `fetch` komutuyla doğrudan indirmek daha uygundur.
+
 ## Yol haritası (sonraki adımlar)
 
 - [x] Saatlik/4 saatlik veriyle daha kısa vadeli örüntü analizi (`--interval`)

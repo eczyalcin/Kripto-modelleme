@@ -20,6 +20,7 @@ import pandas as pd
 from .backtest import evaluate_strategies
 from .behavior import cluster_coins, describe_clusters, suggest_strategy
 from .binance_client import BinanceClient, list_cached_symbols, load_ohlcv, save_ohlcv
+from .dipradar import import_dipradar_export
 from .features import add_indicators, build_profile_table, find_btc_reference
 from .portfolio import evaluate_portfolio
 from .regime import detect_regimes, regime_profile_table, regime_share, regime_timeline
@@ -61,6 +62,17 @@ def _load_all(data_dir: str, interval: str = "1d") -> dict[str, pd.DataFrame]:
             f"python -m kripto.cli fetch --interval {interval}"
         )
     return {sym: load_ohlcv(sym, data_dir, interval) for sym in symbols}
+
+
+def cmd_import(args: argparse.Namespace) -> None:
+    summary = import_dipradar_export(args.file, args.data_dir)
+    print(summary.to_string(index=False))
+    ok = summary[summary["bars"] > 0]
+    print(f"\n{len(ok)} seri içe aktarıldı -> {args.data_dir}/<aralık>/")
+    if not ok.empty:
+        intervals = sorted(ok["interval"].unique())
+        print("Şimdi çalıştırabilirsiniz: "
+              + " | ".join(f"python -m kripto.cli analyze --interval {iv}" for iv in intervals))
 
 
 def cmd_analyze(args: argparse.Namespace) -> None:
@@ -235,6 +247,10 @@ def main() -> None:
     p_fetch.add_argument("--interval", default="1d")
     p_fetch.add_argument("--days", type=int, default=730)
     p_fetch.set_defaults(func=cmd_fetch)
+
+    p_im = sub.add_parser("import", help="Dip Radar dışa aktarım dosyasını (JSON) içe aktar")
+    p_im.add_argument("--file", required=True, help="dipradar_export_*.json yolu")
+    p_im.set_defaults(func=cmd_import)
 
     p_an = sub.add_parser("analyze", help="Davranış profilleri + kümeleme")
     p_an.add_argument("--interval", default="1d", help="analiz edilecek bar aralığı")

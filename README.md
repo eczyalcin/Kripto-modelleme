@@ -43,15 +43,20 @@ python -m kripto.cli analyze --interval 1h   # saatlik (kısa vadeli örüntüle
 python -m kripto.cli backtest --symbol BTCUSDT   # tek coin, detaylı
 python -m kripto.cli backtest --all              # tüm coinler, özet tablo
 
-# 4) Boğa/ayı/yatay rejimlerini tespit et, davranışın rejime göre değişimini gör
+# 4) Walk-forward doğrulama: kayan pencereyle tekrar eden eğitim/seçim/test
+python -m kripto.cli walkforward --symbol BTCUSDT   # katman katman detay
+python -m kripto.cli walkforward                    # tüm coinlerin özeti
+
+# 5) Boğa/ayı/yatay rejimlerini tespit et, davranışın rejime göre değişimini gör
 python -m kripto.cli regime --reference BTCUSDT --window 90
 
-# 5) Çok coinli portföy backtest'i (pozisyon boyutlama dahil)
+# 6) Çok coinli portföy backtest'i (pozisyon boyutlama dahil)
 python -m kripto.cli portfolio --strategy auto --weighting inverse_vol
 ```
 
 Veri `data/<aralık>/SEMBOL.csv` olarak önbelleklenir; çıktılar `reports/`
-altına yazılır (`profiller.csv`, `backtest.csv`, `rejimler.csv`, `portfoy.csv`).
+altına yazılır (`profiller.csv`, `backtest.csv`, `walkforward.csv`,
+`rejimler.csv`, `portfoy.csv`).
 
 ## Program ne yapıyor?
 
@@ -93,14 +98,23 @@ Backtest tasarımı bilinçli olarak muhafazakâr:
 - Veri zaman sıralı olarak **eğitim (%70) / test (%30)** bölünür; iki dönemin
   metrikleri yan yana raporlanır.
 
-### 5. Rejim tespiti (`kripto/regime.py`)
+### 5. Walk-forward doğrulama (`kripto/walkforward.py`)
+Tek eğitim/test bölmesinden daha dürüst bir sınav: pencere kaydırılarak her
+katmanda stratejiler yalnızca **o güne kadarki** eğitim verisiyle karşılaştırılır,
+eğitimde en iyi Sharpe'ı veren seçilir ve bir **sonraki** test penceresinde
+çalıştırılır. Tüm test pencerelerinin birleşik getirisi, "o tarihte
+bilebileceklerinle seçim yapsaydın ne olurdu?" sorusunun cevabıdır. Seçilen
+stratejinin katmandan katmana sık değişmesi, örüntünün kararsız olduğunun
+işaretidir (`strateji_degisimi` kolonu).
+
+### 6. Rejim tespiti (`kripto/regime.py`)
 Referans varlığın (varsayılan BTCUSDT) trend penceresindeki getirisine ve uzun
 ortalamaya göre konumuna bakarak her barı **boğa / ayı / yatay** olarak
 etiketler; sonra her coinin getiri, oynaklık ve momentum eğiliminin rejimden
 rejime nasıl değiştiğini raporlar. Boğada momentum çalışan bir coin ayıda
 çalışmayabilir — "her zaman geçerli tek model" varsayımı en yaygın hatadır.
 
-### 6. Portföy backtest'i (`kripto/portfolio.py`)
+### 7. Portföy backtest'i (`kripto/portfolio.py`)
 Tek coin yerine tüm evrende eşzamanlı test: sermaye, sinyali aktif coinler
 arasında **eşit** veya **ters-volatilite** ağırlığıyla bölüştürülür, tek coine
 azami pay sınırı uygulanır (varsayılan %20, kalan nakitte bekler), maliyet
@@ -119,5 +133,5 @@ gün cinsinden verilir ve bara çevrilir.
 - [x] Saatlik/4 saatlik veriyle daha kısa vadeli örüntü analizi (`--interval`)
 - [x] Rejim tespiti (boğa/ayı/yatay dönemlerde davranışın değişimi)
 - [x] Portföy seviyesi backtest (aynı anda birden çok coin, pozisyon boyutlama)
-- [ ] Walk-forward doğrulama (kayan pencere ile tekrar eden eğitim/test)
+- [x] Walk-forward doğrulama (kayan pencere ile tekrar eden eğitim/test)
 - [ ] Testnet üzerinde kâğıt-alım-satım (paper trading) entegrasyonu

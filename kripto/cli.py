@@ -24,6 +24,7 @@ from .features import add_indicators, build_profile_table
 from .portfolio import evaluate_portfolio
 from .regime import detect_regimes, regime_profile_table, regime_share, regime_timeline
 from .strategy import STRATEGIES
+from .walkforward import walk_forward_symbol, walk_forward_universe
 
 DEFAULT_DATA_DIR = "data"
 DEFAULT_REPORT_DIR = "reports"
@@ -143,6 +144,46 @@ def cmd_portfolio(args: argparse.Namespace) -> None:
     print("\n" + UYARI)
 
 
+def cmd_walkforward(args: argparse.Namespace) -> None:
+    data = _load_all(args.data_dir, args.interval)
+    report_dir = Path(args.report_dir)
+    report_dir.mkdir(parents=True, exist_ok=True)
+
+    if args.symbol:
+        if args.symbol not in data:
+            raise SystemExit(f"{args.symbol}: veri yok")
+        folds, oos, bench = walk_forward_symbol(
+            data[args.symbol], STRATEGIES,
+            train_days=args.train_days, test_days=args.test_days, fee=args.fee,
+        )
+        if oos is None:
+            raise SystemExit(
+                f"Veri, {args.train_days}+{args.test_days} günlük tek katmana bile yetmiyor."
+            )
+        print(f"=== {args.symbol} walk-forward katmanları "
+              f"(eğitim {args.train_days}g / test {args.test_days}g) ===")
+        print(folds.to_string(index=False))
+        print("\n=== Örneklem dışı (tüm test dönemleri birleşik) ===")
+        print(pd.DataFrame({"walk_forward": oos.summary(),
+                            "al_tut_kıyas": bench.summary()}).to_string())
+        folds.to_csv(report_dir / f"walkforward_{args.symbol}.csv", index=False)
+    else:
+        print(f"{len(data)} coin için walk-forward çalıştırılıyor "
+              f"(eğitim {args.train_days}g / test {args.test_days}g)...")
+        summary = walk_forward_universe(
+            data, STRATEGIES,
+            train_days=args.train_days, test_days=args.test_days, fee=args.fee,
+        )
+        if summary.empty:
+            raise SystemExit("Hiçbir coin için yeterli veri yok.")
+        out_path = report_dir / "walkforward.csv"
+        summary.to_csv(out_path)
+        print("\n=== Örneklem dışı özet (oos_sharpe'a göre) ===")
+        print(summary.sort_values("oos_sharpe", ascending=False).to_string())
+        print(f"\nRapor: {out_path}")
+    print("\n" + UYARI)
+
+
 def cmd_backtest(args: argparse.Namespace) -> None:
     data = _load_all(args.data_dir, args.interval)
     if args.symbol:
@@ -204,6 +245,15 @@ def main() -> None:
     p_bt.add_argument("--all", action="store_true", help="tüm indirilmiş pariteleri test et")
     p_bt.add_argument("--fee", type=float, default=0.001, help="işlem başına komisyon oranı")
     p_bt.set_defaults(func=cmd_backtest)
+
+    p_wf = sub.add_parser("walkforward",
+                          help="Kayan pencereli eğitim/seçim/test doğrulaması")
+    p_wf.add_argument("--interval", default="1d")
+    p_wf.add_argument("--symbol", help="tek parite (boşsa tüm coinlerin özeti)")
+    p_wf.add_argument("--train-days", type=int, default=365, help="eğitim penceresi (gün)")
+    p_wf.add_argument("--test-days", type=int, default=90, help="test penceresi (gün)")
+    p_wf.add_argument("--fee", type=float, default=0.001)
+    p_wf.set_defaults(func=cmd_walkforward)
 
     p_rg = sub.add_parser("regime", help="Boğa/ayı/yatay rejim tespiti ve rejim bazlı davranış")
     p_rg.add_argument("--interval", default="1d")

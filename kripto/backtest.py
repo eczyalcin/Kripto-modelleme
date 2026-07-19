@@ -52,15 +52,24 @@ def metrics_from_returns(strat_ret: pd.Series, n_trades: int, fee_paid: float) -
     return BacktestResult(equity, total_return, cagr, sharpe, max_dd, n_trades, fee_paid)
 
 
-def run_backtest(df: pd.DataFrame, positions: pd.Series,
-                 fee: float = 0.001, slippage: float = 0.0005) -> BacktestResult:
-    """fee/slippage: işlem başına oran (Binance spot komisyonu ~%0.1)."""
+def strategy_returns(df: pd.DataFrame, positions: pd.Series, fee: float = 0.001,
+                     slippage: float = 0.0005) -> tuple[pd.Series, int, float]:
+    """Pozisyon serisinden maliyet düşülmüş net bar getirilerini üretir.
+
+    Dönen: (net getiri serisi, işlem sayısı, ödenen toplam maliyet oranı).
+    """
     ret = df["close"].pct_change().fillna(0.0)
     pos = positions.reindex(df.index).fillna(0).shift(1).fillna(0)
     turnover = pos.diff().abs().fillna(pos.abs())
     cost = turnover * (fee + slippage)
-    strat_ret = pos * ret - cost
-    return metrics_from_returns(strat_ret, int((turnover > 0).sum()), float(cost.sum()))
+    return pos * ret - cost, int((turnover > 0).sum()), float(cost.sum())
+
+
+def run_backtest(df: pd.DataFrame, positions: pd.Series,
+                 fee: float = 0.001, slippage: float = 0.0005) -> BacktestResult:
+    """fee/slippage: işlem başına oran (Binance spot komisyonu ~%0.1)."""
+    strat_ret, n_trades, fee_paid = strategy_returns(df, positions, fee, slippage)
+    return metrics_from_returns(strat_ret, n_trades, fee_paid)
 
 
 def train_test_split(df: pd.DataFrame, test_ratio: float = 0.3) -> tuple[pd.DataFrame, pd.DataFrame]:

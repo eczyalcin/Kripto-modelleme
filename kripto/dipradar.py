@@ -31,6 +31,22 @@ from .binance_client import save_ohlcv
 REQUIRED_KEYS = ("t", "o", "h", "l", "c", "v")
 
 
+def load_funding(symbol: str, data_dir: str | Path = "data") -> pd.DataFrame:
+    """Bir paritenin fonlama oranı geçmişini okur (8 saatte bir kayıt).
+
+    Bar eksenine hizalamak için: df["funding_rate"].reindex(bars.index,
+    method="ffill"). Pozitif fonlama = long tarafın kalabalık olduğu anlamına
+    gelir; aşırı negatif fonlama sıkışma (short squeeze) adayı gösterebilir.
+    """
+    path = Path(data_dir) / "funding" / f"{symbol}.csv"
+    return pd.read_csv(path, index_col="date", parse_dates=True).sort_index()
+
+
+def list_funding_symbols(data_dir: str | Path = "data") -> list[str]:
+    d = Path(data_dir) / "funding"
+    return sorted(p.stem for p in d.glob("*.csv")) if d.exists() else []
+
+
 def import_dipradar_export(path: str | Path, data_dir: str | Path = "data") -> pd.DataFrame:
     """Dışa aktarım dosyasını içe aktarır; özet tablo döndürür (satır = seri)."""
     payload = json.loads(Path(path).read_text())
@@ -52,18 +68,35 @@ def import_dipradar_export(path: str | Path, data_dir: str | Path = "data") -> p
                 rows.append({"symbol": symbol, "interval": interval,
                              "bars": 0, "durum": "boş veya uzunluklar uyumsuz"})
                 continue
-            df = pd.DataFrame(
-                {
-                    "open": series["o"], "high": series["h"], "low": series["l"],
-                    "close": series["c"], "volume": series["v"],
-                },
-                index=pd.to_datetime(series["t"], unit="ms", utc=True),
-            )
+            cols = {
+                "open": series["o"], "high": series["h"], "low": series["l"],
+                "close": series["c"], "volume": series["v"],
+            }
+            # v2 dışa aktarımı: taker (agresif) alış hacmi
+            if "tb" in series and len(series["tb"]) == n:
+                cols["taker_buy"] = series["tb"]
+            df = pd.DataFrame(cols, index=pd.to_datetime(series["t"], unit="ms", utc=True))
             df.index.name = "date"
             df = df[~df.index.duplicated(keep="last")].sort_index()
             save_ohlcv(df, symbol, data_dir, interval)
             rows.append({"symbol": symbol, "interval": interval, "bars": len(df),
                          "durum": f"{df.index[0].date()} -> {df.index[-1].date()}"})
+
+    # v2 dışa aktarımı: fonlama oranı geçmişi (8 saatte bir), funding/ altına
+    funding = payload.get("funding") or {}
+    fdir = Path(data_dir) / "funding"
+    for symbol, series in funding.items():
+        t, r = series.get("t") or [], series.get("r") or []
+        if not t or len(t) != len(r):
+            continue
+        fdf = pd.DataFrame({"funding_rate": r},
+                           index=pd.to_datetime(t, unit="ms", utc=True))
+        fdf.index.name = "date"
+        fdf = fdf[~fdf.index.duplicated(keep="last")].sort_index()
+        fdir.mkdir(parents=True, exist_ok=True)
+        fdf.to_csv(fdir / f"{symbol}.csv")
+        rows.append({"symbol": symbol, "interval": "funding", "bars": len(fdf),
+                     "durum": f"{fdf.index[0].date()} -> {fdf.index[-1].date()}"})
     if not rows:
         raise ValueError("Dosyada içe aktarılacak seri bulunamadı ('data' boş).")
     return pd.DataFrame(rows).sort_values(["interval", "symbol"]).reset_index(drop=True)

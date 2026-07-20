@@ -40,6 +40,10 @@ def add_indicators(df: pd.DataFrame) -> pd.DataFrame:
     out["rsi_14"] = rsi(close, 14)
     out["volume_z"] = zscore(out["volume"], 30)
     out["drawdown"] = close / close.cummax() - 1.0
+    if "taker_buy" in out.columns:
+        # Agresif alıcı payı: 0,5 üstü alıcı baskısı, altı satıcı baskısı demek
+        out["taker_ratio"] = out["taker_buy"] / out["volume"].replace(0, np.nan)
+        out["taker_ratio_z"] = zscore(out["taker_ratio"], 30)
     return out
 
 

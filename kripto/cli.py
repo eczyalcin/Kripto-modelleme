@@ -70,7 +70,7 @@ def cmd_import(args: argparse.Namespace) -> None:
     ok = summary[summary["bars"] > 0]
     print(f"\n{len(ok)} seri içe aktarıldı -> {args.data_dir}/<aralık>/")
     if not ok.empty:
-        intervals = sorted(ok["interval"].unique())
+        intervals = sorted(iv for iv in ok["interval"].unique() if iv != "funding")
         print("Şimdi çalıştırabilirsiniz: "
               + " | ".join(f"python -m kripto.cli analyze --interval {iv}" for iv in intervals))
 

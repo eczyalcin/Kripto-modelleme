@@ -90,8 +90,17 @@ denenecek strateji ailesi önerilir (momentum ↔ ortalamaya dönüş).
 - **momentum**: 20/50 günlük hareketli ortalama kesişimi
 - **mean_reversion**: RSI < 30'da al, RSI > 55'te sat
 - **dip_radar**: Dip Radar kuralının basitleştirilmiş hali — zirveden ≥%75
-  düşüş VE RSI < 30'da al, RSI > 55'te sat (uyumsuzluk/kapitülasyon
-  bileşenleri modellenmemiştir; zirve eldeki serinin gördüğü en yüksektir)
+  düşüş VE RSI < 30'da al, RSI > 55'te sat
+- **dip_radar_full** (`kripto/dipsignals.py`): tam Dip Radar kuralı — üç
+  bileşen uygulamadaki mantık ve varsayılan eşiklerle birebir taşınmıştır:
+  boğa RSI uyumsuzluğu (pivot dipler; pivot ancak 3 bar sonra kesinleştiği
+  için ileri bakma yanlılığı yok), kapitülasyon (kırmızı mum + 3× hacim +
+  2×ATR aralık) ve hacimli dönüş mumu. Giriş: zirveden ≥%75 düşüş VE
+  skor ≥ 2; çıkış: RSI > 55. Kapitülasyon/dönüş bileşenleri gerçek
+  açılış/yüksek/düşük ister; yalnızca kapanış içeren veride skor sadece
+  uyumsuzluktan gelir. Not: hacim/ATR eşikleri uygulamada 4 saatlik mumlara
+  göre ayarlıdır; günlük veride kapitülasyon nadiren tetiklenir — bu
+  stratejiyi Dip Radar'dan 4s dışa aktarımıyla test etmek en doğrusudur.
 - **buy_hold**: al-tut (kıyas)
 
 Backtest tasarımı bilinçli olarak muhafazakâr:

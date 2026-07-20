@@ -116,16 +116,25 @@ def dip_score(df: pd.DataFrame, rsi_period: int = 14) -> pd.Series:
 
 
 def dip_radar_full_signal(df: pd.DataFrame, dd_min: float = 0.75, score_min: int = 2,
-                          rsi_sell: float = 55) -> pd.Series:
+                          rsi_sell: float = 55, require_reversal: bool = False) -> pd.Series:
     """Tam Dip Radar kuralı: zirveden >= dd_min düşüş VE skor >= score_min'de
-    al; RSI > rsi_sell'de sat."""
+    al; RSI > rsi_sell'de sat.
+
+    require_reversal=True ise girişe ek şart olarak hacimli dönüş mumu
+    bileşeninin aktif olması aranır ("dönüş teyidi"): uyumsuzluk ve
+    kapitülasyon satışın aşırılaştığını, dönüş mumu ise alıcının fiilen
+    girdiğini gösterir — teyitsiz derin dip alımı düşen bıçağa saplanabilir.
+    """
     score = dip_score(df)
+    entry_ok = score >= score_min
+    if require_reversal:
+        entry_ok &= reversal_series(df)
     drawdown = df["close"] / df["close"].cummax() - 1.0
     rsi_s = df["rsi_14"] if "rsi_14" in df.columns else rsi(df["close"], 14)
     position = pd.Series(0, index=df.index, dtype=int)
     holding = 0
     for i in range(len(df)):
-        if holding == 0 and drawdown.iloc[i] <= -dd_min and score.iloc[i] >= score_min:
+        if holding == 0 and drawdown.iloc[i] <= -dd_min and entry_ok.iloc[i]:
             holding = 1
         elif holding == 1 and not pd.isna(rsi_s.iloc[i]) and rsi_s.iloc[i] > rsi_sell:
             holding = 0

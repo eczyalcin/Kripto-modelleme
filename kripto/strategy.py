@@ -69,6 +69,8 @@ def dip_radar_signal(df: pd.DataFrame, dd_min: float = 0.75, rsi_buy: float = 30
     return position
 
 
+from functools import partial
+
 from .dipsignals import dip_radar_full_signal  # noqa: E402  (döngüsel içe aktarım yok)
 
 STRATEGIES = {
@@ -76,5 +78,6 @@ STRATEGIES = {
     "mean_reversion": mean_reversion_signal,
     "dip_radar": dip_radar_signal,
     "dip_radar_full": dip_radar_full_signal,
+    "dip_radar_teyitli": partial(dip_radar_full_signal, require_reversal=True),
     "buy_hold": buy_and_hold_signal,
 }

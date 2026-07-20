@@ -21,6 +21,7 @@ doğrudan çalışır.
 
 from __future__ import annotations
 
+import gzip
 import json
 from pathlib import Path
 
@@ -50,8 +51,14 @@ def list_funding_symbols(data_dir: str | Path = "data") -> list[str]:
 
 
 def import_dipradar_export(path: str | Path, data_dir: str | Path = "data") -> pd.DataFrame:
-    """Dışa aktarım dosyasını içe aktarır; özet tablo döndürür (satır = seri)."""
-    payload = json.loads(Path(path).read_text())
+    """Dışa aktarım dosyasını içe aktarır; özet tablo döndürür (satır = seri).
+
+    Düz .json ve gzip'li .json.gz dosyaları otomatik tanınır.
+    """
+    raw = Path(path).read_bytes()
+    if raw[:2] == b"\x1f\x8b":  # gzip sihirli baytları
+        raw = gzip.decompress(raw)
+    payload = json.loads(raw)
     if payload.get("source") != "dip-radar":
         raise ValueError(
             "Bu dosya bir Dip Radar dışa aktarımı değil ('source' alanı uyuşmuyor)."

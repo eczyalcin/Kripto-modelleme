@@ -40,6 +40,23 @@ def buy_and_hold_signal(df: pd.DataFrame) -> pd.Series:
     return pd.Series(1, index=df.index, dtype=int)
 
 
+def taker_dip_signal(df: pd.DataFrame, dd_min: float = 0.5, z_min: float = 1.0,
+                     hold_bars: int = 5) -> pd.Series:
+    """Derin düşüşte anormal taker (agresif) alış baskısı stratejisi.
+
+    522 coinlik olay çalışmasında en güçlü sinyal buydu: zirveden >= dd_min
+    düşmüş bir coinde taker alış oranı kendi 30-bar normalinin z_min standart
+    sapma üstüne çıktığında al, hold_bars bar tut (sinyal tazelenirse tutma
+    uzar). Avantaj ~5 günlük ölçüldüğü için çıkış RSI'a değil süreye bağlıdır.
+    taker_buy kolonu olmayan veride hiç pozisyon açmaz.
+    """
+    if "taker_ratio_z" not in df.columns:
+        return pd.Series(0, index=df.index, dtype=int)
+    drawdown = df["close"] / df["close"].cummax() - 1.0
+    sig = (df["taker_ratio_z"] > z_min) & (drawdown <= -dd_min)
+    return sig.rolling(hold_bars, min_periods=1).max().fillna(0).astype(int)
+
+
 def dip_radar_signal(df: pd.DataFrame, dd_min: float = 0.75, rsi_buy: float = 30,
                      rsi_sell: float = 55) -> pd.Series:
     """Dip Radar kuralının basitleştirilmiş, test edilebilir hali.
@@ -79,5 +96,6 @@ STRATEGIES = {
     "dip_radar": dip_radar_signal,
     "dip_radar_full": dip_radar_full_signal,
     "dip_radar_teyitli": partial(dip_radar_full_signal, require_reversal=True),
+    "taker_dip": taker_dip_signal,
     "buy_hold": buy_and_hold_signal,
 }

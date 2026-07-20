@@ -5,3 +5,4 @@ reports/
 .venv/
 data_ohlc/
 data_dip/
+data_v2/

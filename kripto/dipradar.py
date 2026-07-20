@@ -39,7 +39,9 @@ def load_funding(symbol: str, data_dir: str | Path = "data") -> pd.DataFrame:
     gelir; aşırı negatif fonlama sıkışma (short squeeze) adayı gösterebilir.
     """
     path = Path(data_dir) / "funding" / f"{symbol}.csv"
-    return pd.read_csv(path, index_col="date", parse_dates=True).sort_index()
+    df = pd.read_csv(path, index_col="date")
+    df.index = pd.to_datetime(df.index, utc=True, format="mixed")
+    return df.sort_index()
 
 
 def list_funding_symbols(data_dir: str | Path = "data") -> list[str]:
